@@ -1,6 +1,9 @@
-export function makeAuth(config) {
-  let session = JSON.parse(sessionStorage.getItem('cx-session') || 'null')
+export function makeAuth(config, reviewer) {
+  const accountKey = reviewer ? 'cx-reviewer-session' : 'cx-student-session'
+  let session = JSON.parse(sessionStorage.getItem(accountKey) || 'null')
+  let demo = JSON.parse(sessionStorage.getItem('cx-demo-session') || 'null')
   const claims = () => {
+    if (!reviewer && demo) return demo
     if (!session) return null
     try {
       const b64 = session.IdToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
@@ -18,15 +21,23 @@ export function makeAuth(config) {
     return data
   }
   return {
-    claims, token:()=>claims() && session.IdToken,
+    claims, isDemo:()=>!reviewer && !!demo, token:()=>claims() && (reviewer || !demo) && session?.IdToken,
+    async enterDemo(email, campus) {
+      const address=email.trim().toLowerCase()
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(campus+' '+address))
+      demo={sub:'demo-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''),name:address.split('@')[0].slice(0,72),campus}
+      sessionStorage.setItem('cx-demo-session',JSON.stringify(demo))
+    },
     async signIn(email,password) {
       const r = await call('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',AuthParameters:{USERNAME:email,PASSWORD:password}})
       if (!r.AuthenticationResult) throw Error('This account needs a password update before signing in.')
+      if(!reviewer){demo=null;sessionStorage.removeItem('cx-demo-session')}
       session = r.AuthenticationResult
-      sessionStorage.setItem('cx-session',JSON.stringify({IdToken:session.IdToken}))
+      sessionStorage.setItem(accountKey,JSON.stringify({IdToken:session.IdToken}))
     },
-    register:(email,password,name)=>call('SignUp',{Username:email,Password:password,UserAttributes:[{Name:'email',Value:email},{Name:'name',Value:name}]}),
-    confirm:(email,code)=>call('ConfirmSignUp',{Username:email,ConfirmationCode:code}),
-    signOut(){session=null;sessionStorage.removeItem('cx-session')}
+    signOut(){
+      session=null;sessionStorage.removeItem(accountKey)
+      if(!reviewer){demo=null;sessionStorage.removeItem('cx-demo-session')}
+    }
   }
 }

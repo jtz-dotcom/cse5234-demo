@@ -1,15 +1,16 @@
 import {makeAuth} from './auth.js'
+import * as demoStore from './demo-store.js'
 const root = document.querySelector('#app')
 const nav = document.querySelector('#nav')
 const admin = document.body.dataset.admin === 'true'
 const cfg = await fetch(new URL('config.json',import.meta.url),{cache:'no-store'}).then(r=>r.json())
-const auth = makeAuth(cfg)
+const auth = makeAuth(cfg,admin)
 const campuses = {osu:'Ohio State', umich:'Michigan'}
 const categories = ['Dorm essentials','Electronics','Kitchen supplies','Household','Sports & transportation']
 let campus = localStorage.getItem('cx-campus') || 'osu'
 let listings = [], mine = [], queue = [], epoch = 0
 let cart = JSON.parse(sessionStorage.getItem('cx-cart') || '{}')
-let noticeTimer, accountMode='signin', emailDraft='', nextPage='', editing=null
+let noticeTimer, nextPage='', editing=null
 let query='',category='',reviewCampus=''
 const E = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const money = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100)
@@ -25,12 +26,33 @@ const pickup = x => x.method==='meetup'?x.pickup:'Consignment · '+x.pickup
 const ids = () => cart[campus] || []
 function saveCart(values){cart[campus]=values;sessionStorage.setItem('cx-cart',JSON.stringify(cart));sessionStorage.removeItem('cx-request')}
 async function api(path,data,secure=true){
+  if(!admin && auth.isDemo()){
+    const student=auth.claims()
+    if(path==='/mine')return demoStore.myListings(student)
+    if(path==='/listings' && data)return demoStore.submitListing(student,data)
+    if(path==='/reservations'){
+      const remote=await fetchApi('/listings?campus='+student.campus,null,false)
+      return demoStore.reserve(student,data,remote)
+    }
+  }
+  if(admin && path==='/review'){
+    if(data?.id?.startsWith('demo-')){
+      await fetchApi('/review',null,true)
+      return demoStore.reviewListing(data)
+    }
+    const result=await fetchApi(path,data,secure)
+    return data?result:[...demoStore.pendingListings(),...result]
+  }
+  return fetchApi(path,data,secure)
+}
+async function fetchApi(path,data,secure){
   if(!cfg.api)throw Error('The AWS marketplace is not connected yet.')
   const headers={}
   if(secure){if(!auth.token())throw Error('Please sign in.');headers.Authorization='Bearer '+auth.token()}
   if(data)headers['Content-Type']='application/json'
   const r=await fetch(cfg.api+path,{method:data?'POST':'GET',headers,body:data?JSON.stringify(data):undefined})
   const out=await r.json()
+  if(secure && r.status===401){auth.signOut();nextPage=route();go('account')}
   if(!r.ok)throw Error(out.error || out.message || 'Request failed.')
   return out
 }
@@ -44,11 +66,9 @@ function card(x){return '<article class="card"><div class="line"><span class="ey
 function grid(rows){return rows.length?'<div class="grid">'+rows.map(card).join('')+'</div>':'<p class="panel">No listings match this selection.</p>'}
 function shelf(){return grid(listings.filter(x=>(!category || x.category===category) && (x.title+' '+x.name).toLowerCase().includes(query.toLowerCase())))}
 function account(){
-const signup=accountMode==='signup',verify=accountMode==='confirm'
-return '<h1>'+ (verify?'Verify your email':signup?'Create your campus account':'Sign in')+'</h1><form id="account"><label>University email<input type="email" name="email" autocomplete="email" required value="'+E(emailDraft)+'"></label>'+
-(signup?'<label>Display name<input name="name" required maxlength="72"></label>':'')+
-(verify?'<label>Email verification code<input name="code" required></label>':'<label>Password<input type="password" name="password" autocomplete="'+(signup?'new-password':'current-password')+'" required></label>')+
-'<div class="row"><button>'+ (verify?'Verify':signup?'Create account':'Sign in')+'</button></div></form><div class="row">'+['signin','signup','confirm'].filter(x=>x!==accountMode).map(x=>button({signin:'Sign in',signup:'Create account',confirm:'Enter verification code'}[x],'authmode',x,true)).join('')+'</div>'
+const liveForm='<form id="live-account"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>'
+if(admin)return '<h1>Reviewer sign in</h1>'+liveForm
+return '<h1>Enter the student demo</h1><form id="account"><label>Test email<input type="email" name="email" placeholder="alex@example.test" maxlength="254" required></label><small>Use a made-up address. Demo activity stays in this browser.</small><label>Campus<select name="campus">'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===campus?'selected':'')+'>'+v+'</option>').join('')+'</select></label><button>Enter marketplace</button></form><details><summary>Use an existing AWS-backed marketplace account</summary>'+liveForm+'</details>'
 }
 function sellForm(){
 const saved=JSON.parse(sessionStorage.getItem('cx-draft')||'null');const x=editing||(saved?.campus===campus?saved:{})
@@ -83,14 +103,15 @@ async function render(){
  }else if(p==='review'&&admin){
  const rows=await api('/review');if(seq!==epoch)return;queue=rows
  const filtered=rows.filter(x=>!reviewCampus||x.campus===reviewCampus)
- page='<h1>Pending review</h1><label>Campus<select id="reviewCampus"><option value="">Both campuses</option>'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===reviewCampus?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+filtered.map(x=>'<article class="panel"><span class="eyebrow">'+campuses[x.campus]+' · '+E(x.category)+'</span><h2>'+E(x.title)+' · '+money(x.price)+'</h2><p>'+E(x.description)+'</p><p>'+E(x.name)+' · '+E(x.item_condition)+' · '+E(pickup(x))+'</p><div class="row">'+button('Approve & publish','approve',x.id)+button('Request changes','changes',x.id,true)+'</div></article>').join('')+(!filtered.length?'<p>No listings awaiting review.</p>':'')
+ page='<h1>Pending review</h1><label>Campus<select id="reviewCampus"><option value="">Both campuses</option>'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===reviewCampus?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+filtered.map(x=>'<article class="panel"><span class="eyebrow">'+campuses[x.campus]+' · '+(x.id.startsWith('demo-')?'Browser demo · ':'')+E(x.category)+'</span><h2>'+E(x.title)+' · '+money(x.price)+'</h2><p>'+E(x.description)+'</p><p>'+E(x.name)+' · '+E(x.item_condition)+' · '+E(pickup(x))+'</p><div class="row">'+button('Approve & publish','approve',x.id)+button('Request changes','changes',x.id,true)+'</div></article>').join('')+(!filtered.length?'<p>No listings awaiting review.</p>':'')
  }else if(p==='receipt'){
  const r=JSON.parse(sessionStorage.getItem('cx-receipt')||'null')
  page=r?'<div class="hero"><span class="eyebrow">Reservation confirmed</span><h1>Your pickup is reserved.</h1><strong>'+r.items+' items · '+r.pickups+' pickup'+(r.pickups===1?'':'s')+'</strong><p>Confirmation '+E(r.id)+'</p><p>Total '+money(r.total)+'</p></div>'+link('browse','Continue browsing'):'No recent reservation.'
  }else{
  const rows=cfg.api?await api('/listings?campus='+campus,null,false):await fetch(new URL('demo.json',import.meta.url)).then(r=>r.json())
  if(seq!==epoch)return
- listings=rows.filter(x=>x.campus===campus)
+ const remote=rows.filter(x=>x.campus===campus)
+ listings=!admin&&(auth.isDemo()||!me)?demoStore.demoShelf(remote,campus):remote
  if(p==='cart'||p==='confirm')page=basket(p==='confirm')
  else if(p.startsWith('seller/')){const items=listings.filter(x=>x.seller===decodeURIComponent(p.slice(7)));page=link('browse','← Browse listings')+'<div class="hero">'+(items.length?avatar(items[0])+'<h1>'+E(items[0].name)+'’s listings</h1>':'<h1>Seller listings</h1>')+'<p>'+campuses[campus]+' · '+items.length+' available</p></div>'+grid(items)}
  else page='<section class="hero"><span class="eyebrow">'+campuses[campus]+' campus market</span><h1>Browse listings</h1><p>Secondhand finds from students near you.</p></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
@@ -104,9 +125,8 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return
  const id=b.dataset.id,a=b.dataset.action
  try{
- if(a==='campus'){campus=id;localStorage.setItem('cx-campus',id);editing=null;query='';category='';go('browse')}
+ if(a==='campus'){if(auth.isDemo()&&auth.claims().campus!==id)auth.signOut();campus=id;localStorage.setItem('cx-campus',id);editing=null;query='';category='';go('browse')}
  if(a==='logout'){auth.signOut();sessionStorage.removeItem('cx-receipt');editing=null;go(admin?'review':'home')}
- if(a==='authmode'){accountMode=id;go('account')}
  if(a==='retry')render()
  if(a==='add'){if(ids().includes(id))go('cart');else{saveCart([...ids(),id]);await render();msg('Added to cart.')}}
  if(a==='remove'){saveCart(ids().filter(i=>i!==id));render()}
@@ -136,12 +156,13 @@ document.addEventListener('submit',async e=>{
  if(!auth.claims()){msg('Sign in before submitting your listing.');nextPage='sell';sessionStorage.setItem('cx-draft',JSON.stringify({...d,campus}));go('account');return}
  const photo=file?.size?await thumbnail(file):null
  await api('/listings',{...d,photo,campus,id:editing?.id,price:Math.round(Number(d.price)*100)});editing=null;sessionStorage.removeItem('cx-draft');go('mine');msg('Submitted for review.')
- }else{emailDraft=d.email.trim().toLowerCase()
- if(accountMode==='signup'){if(!/^[^@]+@(osu\.edu|buckeyemail\.osu\.edu|umich\.edu)$/.test(emailDraft))throw Error('Use an Ohio State or Michigan university email.');await auth.register(emailDraft,d.password,d.name);accountMode='confirm';go('account');msg('Check your university email for the code.')}
- else if(accountMode==='confirm'){await auth.confirm(emailDraft,d.code);accountMode='signin';go('account');msg('Email verified. Sign in to continue.')}
- else{await auth.signIn(emailDraft,d.password);const dest=nextPage||(admin?'review':'browse');nextPage='';go(dest);if(dest==='sell'){const draft=JSON.parse(sessionStorage.getItem('cx-draft')||'null');if(draft?.campus===campus)for(const [k,v] of Object.entries(draft)){const el=document.forms.sell?.elements.namedItem(k);if(el)el.value=v}}}}
+ }else{
+   const email=d.email.trim()
+   if(f.id==='live-account')await auth.signIn(email,d.password)
+   else{await auth.enterDemo(email,d.campus);campus=d.campus;localStorage.setItem('cx-campus',campus)}
+   const dest=nextPage||(admin?'review':'browse');nextPage='';go(dest)
+ }
  }catch(err){msg(err.message)}finally{b.disabled=false}
 })
 window.addEventListener('hashchange',render)
 render()
-
