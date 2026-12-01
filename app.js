@@ -8,10 +8,16 @@ const auth = makeAuth(cfg,admin)
 const campuses = {osu:'Ohio State', umich:'Michigan'}
 const categories = ['Dorm essentials','Electronics','Kitchen supplies','Household','Sports & transportation']
 const schools = {
-  osu:{name:'The Ohio State University',city:'Columbus, Ohio',flag:'OHIO',color:'#ba0c2f'},
-  umich:{name:'University of Michigan',city:'Ann Arbor, Michigan',flag:'MICH',color:'#00274c'}
+  osu:{name:'The Ohio State University',city:'Columbus, Ohio',color:'#ba0c2f'},
+  umich:{name:'University of Michigan',city:'Ann Arbor, Michigan',color:'#00274c'}
 }
 let campus = localStorage.getItem('cx-campus') === 'umich' ? 'umich' : 'osu'
+function campusEmblem(school){
+  const letter=school==='osu'
+    ? '<path fill="currentColor" fill-rule="evenodd" d="M53 7h123l43 42v112l-43 42H53l-43-42V49ZM76 53 58 71v68l18 18h78l18-18V71l-18-18Z"/><path fill="none" stroke="var(--tint)" stroke-width="3" d="M59 17h111l39 37v102l-39 37H59l-39-37V54Z"/>'
+    : '<path fill="currentColor" d="M4 20h64l48 67 48-67h64v24h-13v119h13v25h-79v-25h14V87l-47 63-47-63v76h14v25H4v-25h13V44H4Z"/>'
+  return '<svg class="campus-emblem" viewBox="0 0 232 210" aria-hidden="true" focusable="false">'+letter+'</svg>'
+}
 const brandMark='<svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none"><path d="M8 25C7 15 15 7 26 8c-1 10-6 18-18 17Z" fill="currentColor"/><path d="M17 36c-1-11 8-22 25-22-1 18-11 25-25 22Z" fill="currentColor"/><path d="M8 41c6-8 15-15 27-22" stroke="var(--nav-bg)" stroke-width="2.5" stroke-linecap="round"/><path d="m9 41 8-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
 let listings = [], mine = [], queue = [], epoch = 0
 let cart = JSON.parse(sessionStorage.getItem('cx-cart') || '{}')
@@ -237,7 +243,7 @@ async function render(){
  if(p==='cart'||p==='confirm')page=basket(p==='confirm')
  else if(p.startsWith('item/'))page=itemPage(itemRoute && listings.find(x=>x.id===decodeURIComponent(itemRoute[2])))
  else if(p.startsWith('seller/')){const items=listings.filter(x=>x.seller===decodeURIComponent(p.slice(7)));page=link('browse','← Browse listings')+'<div class="hero">'+(items.length?avatar(items[0])+'<h1>'+E(items[0].name)+'’s listings</h1>':'<h1>Seller listings</h1>')+'<p>'+campuses[campus]+' · '+items.length+' available</p></div>'+grid(items)}
- else page='<section class="market-head"><div><span class="eyebrow">'+schools[campus].city+'</span><h1>'+campuses[campus]+' market</h1><p>Secondhand finds from students on your campus.</p></div><div class="pennant" aria-hidden="true"><b>'+schools[campus].flag+'</b></div></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items, brands or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
+ else page='<section class="market-head"><div><span class="eyebrow">'+schools[campus].city+'</span><h1>'+campuses[campus]+' market</h1><p>Secondhand finds from students on your campus.</p></div>'+campusEmblem(campus)+'</section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items, brands or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
  }
  if(seq===epoch)root.innerHTML=(!cfg.api?'<div class="notice">Catalog preview · Account and transaction services are awaiting AWS deployment.</div>':'')+page
  }catch(err){if(seq===epoch){root.innerHTML='<section class="panel"><h2>Unable to load this page</h2><p>'+E(err.message)+'</p>'+button('Try again','retry')+'</section>'}}
