@@ -62,9 +62,41 @@ function header(){
     (admin?'Review desk':link('browse','Browse listings')+link('sell','Sell an item')+link('mine','My listings')+link('cart','Cart ('+ids().length+')')+link('home',campuses[campus]))+
     (auth.claims()?button('Sign out','logout','',true):link('account','Sign in'))+'</nav>'
 }
-function card(x){return '<article class="card"><div class="line"><span class="eyebrow">'+E(x.category)+'</span><strong class="price">'+money(x.price)+'</strong></div><h3>'+E(x.title)+'</h3><p>'+E(x.description)+'</p><small>'+E(x.item_condition)+' · '+E(pickup(x))+'</small><a class="seller" href="#seller/'+encodeURIComponent(x.seller)+'">'+avatar(x)+E(x.name)+'</a>'+button(ids().includes(x.id)?'View cart':'Add to cart','add',x.id,true)+'</article>'}
-function grid(rows){return rows.length?'<div class="grid">'+rows.map(card).join('')+'</div>':'<p class="panel">No listings match this selection.</p>'}
-function shelf(){return grid(listings.filter(x=>(!category || x.category===category) && (x.title+' '+x.name).toLowerCase().includes(query.toLowerCase())))}
+function productDetails(x){
+  return (x.brand_model?'<p class="model">'+E(x.brand_model)+'</p>':'')+
+    (x.specs?'<p class="specs">'+E(x.specs)+'</p>':'')
+}
+let samples
+async function catalogRows(){
+  const rows=cfg.api?await api('/listings?campus='+campus,null,false):null
+  if(rows && rows.every(x=>Object.hasOwn(x,'image_file')))return rows
+  // Older API deployments provide availability and prices but omit sample product details.
+  samples ??= await fetch(new URL('demo.json',import.meta.url)).then(r=>{
+    if(!r.ok)throw Error('Could not load sample product details.')
+    return r.json()
+  })
+  if(!rows)return samples
+  return rows.map(x=>{
+    const seed=samples.find(s=>s.id===x.id && s.seller===x.seller && s.campus===x.campus)
+    if(!seed || Object.hasOwn(x,'image_file'))return x
+    return {...x,image_file:seed.image_file,brand_model:seed.brand_model,specs:seed.specs,
+      description:x.description==='Available for campus pickup during move-out.'?seed.description:x.description}
+  })
+}
+function card(x){
+  const file=x.image_file
+  const image=file && /^[a-z0-9-]+\.jpg$/.test(file)
+    ? '<img class="item-image" loading="lazy" width="800" height="600" src="'+new URL('items/'+file,import.meta.url).href+'" alt="'+E([x.brand_model,x.title].filter(Boolean).join(' — '))+'">' : ''
+  return '<article class="card">'+image+'<div class="line"><span class="eyebrow">'+E(x.category)+'</span><strong class="price">'+money(x.price)+'</strong></div>'+
+    '<h3>'+E(x.title)+'</h3>'+productDetails(x)+'<p class="seller-note">'+E(x.description)+'</p><small>'+E(x.item_condition)+' · '+E(pickup(x))+
+    '</small><a class="seller" href="#seller/'+encodeURIComponent(x.seller)+'">'+avatar(x)+E(x.name)+'</a>'+button(ids().includes(x.id)?'View cart':'Add to cart','add',x.id,true)+'</article>'
+}
+function grid(rows){
+  if(!rows.length)return '<p class="panel">No listings match this selection.</p>'
+  const credit=rows.some(x=>x.image_file)?'<p class="image-credit"><small>Sample listing photos are AI-generated.</small></p>':''
+  return '<div class="grid">'+rows.map(card).join('')+'</div>'+credit
+}
+function shelf(){return grid(listings.filter(x=>(!category || x.category===category) && [x.title,x.name,x.brand_model,x.specs].join(' ').toLowerCase().includes(query.toLowerCase())))}
 function account(){
 const liveForm='<form id="live-account"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>'
 if(admin)return '<h1>Reviewer sign in</h1>'+liveForm
@@ -72,7 +104,7 @@ return '<h1>Enter the student demo</h1><form id="account"><label>Test email<inpu
 }
 function sellForm(){
 const saved=JSON.parse(sessionStorage.getItem('cx-draft')||'null');const x=editing||(saved?.campus===campus?saved:{})
-return '<h1>'+ (editing?'Revise your listing':'Sell an item')+'</h1><form id="sell"><span class="eyebrow">'+campuses[campus]+'</span><label>Seller profile photo (optional)<input name="portraitFile" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Item title<input required maxlength="100" name="title" value="'+E(x.title)+'"></label><div class="row"><label>Asking price ($)<input required type="number" min="0" max="100000" step=".01" name="price" value="'+(editing?x.price/100:E(x.price||''))+'"></label><label>Category<select name="category">'+options(categories,x.category)+'</select></label><label>Condition<select name="item_condition">'+options(['Like new','Good','Fair'],x.item_condition||'Good')+'</select></label></div><label>Description<textarea required maxlength="1000" name="description">'+E(x.description)+'</textarea></label><label>Exchange method<select name="method"><option value="meetup">Free campus meetup</option><option value="consignment" '+(x.method==='consignment'?'selected':'')+'>Request consignment</option></select></label><small>For consignment, a reviewer must confirm the storage period, location and fee with you before accepting the item.</small><label>Preferred pickup area<input required maxlength="80" name="pickup" value="'+E(x.pickup)+'" placeholder="Campus area or public meeting point"></label><button>Submit for review</button></form>'
+return '<h1>'+ (editing?'Revise your listing':'Sell an item')+'</h1><form id="sell"><span class="eyebrow">'+campuses[campus]+'</span><label>Seller profile photo (optional)<input name="portraitFile" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Item title<input required maxlength="100" name="title" value="'+E(x.title)+'"></label><div class="row"><label>Asking price ($)<input required type="number" min="0" max="100000" step=".01" name="price" value="'+(editing?x.price/100:E(x.price||''))+'"></label><label>Category<select name="category">'+options(categories,x.category)+'</select></label><label>Condition<select name="item_condition">'+options(['Like new','Good','Fair'],x.item_condition||'Good')+'</select></label></div><label>Brand and model (optional)<input name="brand_model" maxlength="100" value="'+E(x.brand_model)+'" placeholder="e.g. Dell P2419H"></label><label>Specifications (optional)<input name="specs" maxlength="240" value="'+E(x.specs)+'" placeholder="Size, capacity or connections"></label><label>Description<textarea placeholder="What did you use it for? Include wear, missing parts and what comes with it."  required maxlength="1000" name="description">'+E(x.description)+'</textarea></label><label>Exchange method<select name="method"><option value="meetup">Free campus meetup</option><option value="consignment" '+(x.method==='consignment'?'selected':'')+'>Request consignment</option></select></label><small>For consignment, a reviewer must confirm the storage period, location and fee with you before accepting the item.</small><label>Preferred pickup area<input required maxlength="80" name="pickup" value="'+E(x.pickup)+'" placeholder="Campus area or public meeting point"></label><button>Submit for review</button></form>'
 }
 function groups(rows){
  const groups=new Map()
@@ -103,18 +135,18 @@ async function render(){
  }else if(p==='review'&&admin){
  const rows=await api('/review');if(seq!==epoch)return;queue=rows
  const filtered=rows.filter(x=>!reviewCampus||x.campus===reviewCampus)
- page='<h1>Pending review</h1><label>Campus<select id="reviewCampus"><option value="">Both campuses</option>'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===reviewCampus?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+filtered.map(x=>'<article class="panel"><span class="eyebrow">'+campuses[x.campus]+' · '+(x.id.startsWith('demo-')?'Browser demo · ':'')+E(x.category)+'</span><h2>'+E(x.title)+' · '+money(x.price)+'</h2><p>'+E(x.description)+'</p><p>'+E(x.name)+' · '+E(x.item_condition)+' · '+E(pickup(x))+'</p><div class="row">'+button('Approve & publish','approve',x.id)+button('Request changes','changes',x.id,true)+'</div></article>').join('')+(!filtered.length?'<p>No listings awaiting review.</p>':'')
+ page='<h1>Pending review</h1><label>Campus<select id="reviewCampus"><option value="">Both campuses</option>'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===reviewCampus?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+filtered.map(x=>'<article class="panel"><span class="eyebrow">'+campuses[x.campus]+' · '+(x.id.startsWith('demo-')?'Browser demo · ':'')+E(x.category)+'</span><h2>'+E(x.title)+' · '+money(x.price)+'</h2>'+productDetails(x)+'<p>'+E(x.description)+'</p><p>'+E(x.name)+' · '+E(x.item_condition)+' · '+E(pickup(x))+'</p><div class="row">'+button('Approve & publish','approve',x.id)+button('Request changes','changes',x.id,true)+'</div></article>').join('')+(!filtered.length?'<p>No listings awaiting review.</p>':'')
  }else if(p==='receipt'){
  const r=JSON.parse(sessionStorage.getItem('cx-receipt')||'null')
  page=r?'<div class="hero"><span class="eyebrow">Reservation confirmed</span><h1>Your pickup is reserved.</h1><strong>'+r.items+' items · '+r.pickups+' pickup'+(r.pickups===1?'':'s')+'</strong><p>Confirmation '+E(r.id)+'</p><p>Total '+money(r.total)+'</p></div>'+link('browse','Continue browsing'):'No recent reservation.'
  }else{
- const rows=cfg.api?await api('/listings?campus='+campus,null,false):await fetch(new URL('demo.json',import.meta.url)).then(r=>r.json())
+ const rows=await catalogRows()
  if(seq!==epoch)return
  const remote=rows.filter(x=>x.campus===campus)
  listings=!admin&&(auth.isDemo()||!me)?demoStore.demoShelf(remote,campus):remote
  if(p==='cart'||p==='confirm')page=basket(p==='confirm')
  else if(p.startsWith('seller/')){const items=listings.filter(x=>x.seller===decodeURIComponent(p.slice(7)));page=link('browse','← Browse listings')+'<div class="hero">'+(items.length?avatar(items[0])+'<h1>'+E(items[0].name)+'’s listings</h1>':'<h1>Seller listings</h1>')+'<p>'+campuses[campus]+' · '+items.length+' available</p></div>'+grid(items)}
- else page='<section class="hero"><span class="eyebrow">'+campuses[campus]+' campus market</span><h1>Browse listings</h1><p>Secondhand finds from students near you.</p></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
+ else page='<section class="hero"><span class="eyebrow">'+campuses[campus]+' campus market</span><h1>Browse listings</h1><p>Secondhand finds from students near you.</p></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items, brands or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
  }
  if(seq===epoch)root.innerHTML=(!cfg.api?'<div class="notice">Catalog preview · Account and transaction services are awaiting AWS deployment.</div>':'')+page
  }catch(err){if(seq===epoch){root.innerHTML='<section class="panel"><h2>Unable to load this page</h2><p>'+E(err.message)+'</p>'+button('Try again','retry')+'</section>'}}

@@ -11,8 +11,11 @@
     "pickup": "North Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I used this as a second screen for lab reports. There’s a small rub on the stand. The power and HDMI cables are included, and you can plug in your laptop at pickup.",
+    "status": "Listed",
+    "brand_model": "Dell P2419H",
+    "specs": "23.8-inch IPS panel · 1920 × 1080 · HDMI and DisplayPort",
+    "image_file": "monitor.jpg"
   },
   {
     "id": "demo-02",
@@ -26,8 +29,11 @@
     "pickup": "South Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I ran it beside my bed last summer. The base has a few vacuum marks. I cleaned the grille before packing and can take the pole apart if you’re walking home.",
+    "status": "Listed",
+    "brand_model": "Lasko 2520",
+    "specs": "16-inch pedestal fan · 3 speeds · oscillating head and adjustable height",
+    "image_file": "fan.jpg"
   },
   {
     "id": "demo-03",
@@ -41,8 +47,11 @@
     "pickup": "West Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "This was my ride to class. There’s a paint scuff on the top tube from the bike rack. The U-lock and its key come with it. You’re welcome to check the fit at pickup.",
+    "status": "Listed",
+    "brand_model": "Trek FX 1 Disc Gen 3",
+    "specs": "Medium frame · 700c wheels · mechanical disc brakes",
+    "image_file": "bicycle.jpg"
   },
   {
     "id": "demo-04",
@@ -56,8 +65,11 @@
     "pickup": "North Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I clamped this to the side of my desk to leave room for notebooks. The clamp pad has a mark from the desk edge. I’m including the bulb I used with it.",
+    "status": "Listed",
+    "brand_model": "IKEA TERTIAL",
+    "specs": "Adjustable metal arm and shade · desk-edge clamp · plug-in power",
+    "image_file": "lamp.jpg"
   },
   {
     "id": "demo-05",
@@ -71,8 +83,11 @@
     "pickup": "South Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I used it for worksheets. The black cartridge is running low, so budget for ink. I’m including the USB cable and power cord and can show you a test page at pickup.",
+    "status": "Listed",
+    "brand_model": "HP DeskJet 1112",
+    "specs": "Color inkjet · USB 2.0 · 60-sheet input tray",
+    "image_file": "printer.jpg"
   },
   {
     "id": "demo-06",
@@ -86,8 +101,11 @@
     "pickup": "North Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I kept winter clothes in these under my bed. The clear sides have a few shoe scuffs, but both lids still snap on. The price is for the pair.",
+    "status": "Listed",
+    "brand_model": "Sterilite 41 Qt. Storage Box",
+    "specs": "Set of 2 · 41 qt each · 29⅜ × 18 × 6 in. per box",
+    "image_file": "bins.jpg"
   },
   {
     "id": "demo-07",
@@ -101,8 +119,11 @@
     "pickup": "Central Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "I used this for sweaters on laundry day. It folds small enough to slide behind my door. There’s a little wear on one foot. I’ll bring it folded to our meetup.",
+    "status": "Listed",
+    "brand_model": "IKEA JÄLL",
+    "specs": "Fold-flat drying rack · steel frame · indoor or outdoor use",
+    "image_file": "rack.jpg"
   },
   {
     "id": "demo-08",
@@ -116,7 +137,10 @@
     "pickup": "Central Campus",
     "method": "meetup",
     "item_condition": "Good",
-    "description": "Available for campus pickup during move-out.",
-    "status": "Listed"
+    "description": "These were my meal-prep containers. All three lids are included. One has a faint tomato stain on the seal. I’ve washed the set and will wrap the glass for pickup.",
+    "status": "Listed",
+    "brand_model": "IKEA 365+",
+    "specs": "Set of 3 · 34 fl oz each · rectangular glass with snap-on lids",
+    "image_file": "containers.jpg"
   }
 ]
