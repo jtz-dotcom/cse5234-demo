@@ -147,14 +147,23 @@ function groups(rows){
  for(const x of rows){const k=JSON.stringify([x.seller,x.method,x.pickup]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
  return [...groups.values()]
 }
+function paymentBreakdown(total,deposit,confirmed=false){
+ const row=(label,cents)=>'<div class="line"><span>'+label+'</span><strong>'+money(cents)+'</strong></div>'
+ return '<section class="payment-breakdown"><h2>Reservation payment</h2>'+
+   row('Item total',total)+row(confirmed?'Simulated deposit recorded':'Simulated deposit now (30%)',deposit)+
+   row('Balance at pickup',total-deposit)+'<small>Classroom simulation. No money changes hands.</small></section>'
+}
 function basket(review){
  const selected=ids().map(id=>listings.find(x=>x.id===id)).filter(Boolean)
+ const quote=demoStore.reservationQuote(selected.reduce((sum,x)=>sum+x.price,0))
+ const confirmButton='<button data-action="reserve" data-total="'+quote.total+'" data-deposit="'+quote.deposit+'">'+
+   (quote.deposit?'Confirm '+money(quote.deposit)+' demo deposit &amp; reserve':'Reserve with no deposit due')+'</button>'
  const stale=ids().filter(id=>!selected.some(x=>x.id===id))
  return '<h1>'+(review?'Review your reservation':'Your cart')+'</h1>'+stale.map(id=>'<div class="notice">Item no longer available. '+button('Remove','remove',id,true)+'</div>').join('')+
  groups(selected).map(rows=>{const x=rows[0];const more=listings.filter(i=>i.seller===x.seller && i.method===x.method && i.pickup===x.pickup && !ids().includes(i.id)).slice(0,2)
  return '<section class="panel"><div class="row">'+avatar(x)+'<h2>'+E(x.name)+'</h2></div><p>'+E(pickup(x))+'</p>'+rows.map(i=>'<div class="line pickup"><strong>'+E(i.title)+'</strong><span>'+money(i.price)+' '+(review?'':button('Remove','remove',i.id,true))+'</span></div>').join('')+
  (!review&&more.length?'<div class="summary"><strong>Also available from '+E(x.name.split(' ')[0])+'</strong><p>Pick up these items together.</p>'+more.map(i=>'<div class="line pickup">'+E(i.title)+' · '+money(i.price)+button('Add','add',i.id,true)+'</div>').join('')+'</div>':'')+'</section>'}).join('')+
- (selected.length?'<div class="line"><strong>Total '+money(selected.reduce((a,x)=>a+x.price,0))+'</strong>'+(!stale.length?button(review?'Confirm reservation':'Checkout',review?'reserve':'checkout'):'')+'</div>':'<p>Your cart is empty. '+link('browse','Browse listings')+'</p>')
+ (selected.length?paymentBreakdown(quote.total,quote.deposit)+(!stale.length?(review?confirmButton:button('Checkout','checkout')):''):'<p>Your cart is empty. '+link('browse','Browse listings')+'</p>')
 }
 async function render(){
  const seq=++epoch,p=route()
@@ -177,7 +186,7 @@ async function render(){
  page='<h1>Pending review</h1><label>Campus<select id="reviewCampus"><option value="">Both campuses</option>'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===reviewCampus?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+filtered.map(x=>'<article class="panel"><span class="eyebrow">'+campuses[x.campus]+' · '+(x.id.startsWith('demo-')?'Browser demo · ':'')+E(x.category)+'</span><h2>'+E(x.title)+' · '+money(x.price)+'</h2>'+productDetails(x)+'<p>'+E(x.description)+'</p><p>'+E(x.name)+' · '+E(x.item_condition)+' · '+E(pickup(x))+'</p><div class="row">'+button('Approve & publish','approve',x.id)+button('Request changes','changes',x.id,true)+'</div></article>').join('')+(!filtered.length?'<p>No listings awaiting review.</p>':'')
  }else if(p==='receipt'){
  const r=JSON.parse(sessionStorage.getItem('cx-receipt')||'null')
- page=r?'<div class="hero"><span class="eyebrow">Reservation confirmed</span><h1>Your pickup is reserved.</h1><strong>'+r.items+' items · '+r.pickups+' pickup'+(r.pickups===1?'':'s')+'</strong><p>Confirmation '+E(r.id)+'</p><p>Total '+money(r.total)+'</p></div>'+link('browse','Continue browsing'):'No recent reservation.'
+ page=r?'<div class="hero"><span class="eyebrow">Reservation confirmed</span><h1>Your pickup is reserved.</h1><strong>'+r.items+(r.items===1?' item · ':' items · ')+r.pickups+' pickup'+(r.pickups===1?'':'s')+'</strong><p>Confirmation '+E(r.id)+'</p></div>'+(Number.isInteger(r.deposit)?paymentBreakdown(r.total,r.deposit,true):'<p>Total '+money(r.total)+'</p>')+link('browse','Continue browsing'):'No recent reservation.'
  }else{
  const rows=await catalogRows()
  if(seq!==epoch)return
@@ -205,9 +214,10 @@ document.addEventListener('click',async e=>{
  if(a==='revise'){editing=mine.find(x=>x.id===id);campus=editing.campus;go('sell')}
  if(a==='approve'||a==='changes'){const note=a==='changes'?prompt('What should the student change?'):'';if(a==='changes'&&!note?.trim())return;b.disabled=true;await api('/review',{id,status:a==='approve'?'Listed':'Changes requested',note});await render();msg('Review saved.')}
  if(a==='reserve'){b.disabled=true;const requestId=sessionStorage.getItem('cx-request')||crypto.randomUUID();sessionStorage.setItem('cx-request',requestId)
- const result=await api('/reservations',{campus,ids:ids(),requestId});const selected=listings.filter(x=>ids().includes(x.id))
+ const acceptedQuote={total:Number(b.dataset.total),deposit:Number(b.dataset.deposit)}
+ const result=await api('/reservations',{campus,ids:ids(),requestId,acceptedQuote});const selected=listings.filter(x=>ids().includes(x.id))
  sessionStorage.setItem('cx-receipt',JSON.stringify({...result,items:selected.length,pickups:groups(selected).length}));saveCart([]);go('receipt')}
- }catch(err){msg(err.message)}finally{b.disabled=false}
+ }catch(err){if(a==='reserve')await render();msg(err.message)}finally{b.disabled=false}
 })
 async function thumbnail(file){
  if(file.size>8000000)throw Error('Choose a portrait smaller than 8 MB.')

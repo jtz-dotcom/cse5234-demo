@@ -82,4 +82,7 @@ form{max-width:700px}.panel{margin:15px 0}.notice,.summary,.pill{background:var(
   nav:has(.campus-picker)>a:last-child,nav:has(.campus-picker)>button:last-child{grid-column:2;grid-row:2;justify-self:end}
   nav .secondary{padding:2px 5px}
 }
-
+.payment-breakdown{max-width:34rem;margin:20px 0 16px;padding:18px 22px;background:var(--tint);border:1px solid var(--line);border-radius:10px}
+.payment-breakdown h2{margin:0 0 12px;font-size:22px}
+.payment-breakdown .line{padding:5px 0;gap:8px;font-variant-numeric:tabular-nums}
+.payment-breakdown small{display:block;border-top:1px solid var(--line);margin-top:10px;padding-top:9px}

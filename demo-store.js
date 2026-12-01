@@ -36,6 +36,9 @@ export function reviewListing(data) {
     return {status:row.status}
   })
 }
+export function reservationQuote(total) {
+  return {total,deposit:Math.floor((total*30+50)/100)}
+}
 export function reserve(student, data, remote) {
   return mutate(state => {
     const prior = state.receipts[data.requestId]
@@ -44,7 +47,10 @@ export function reserve(student, data, remote) {
     const rows = data.ids.map(id => shelf.find(x => x.id === id))
     if (data.campus !== student.campus || !rows.length || rows.some(x => !x || x.seller === student.sub))
       throw Error('A listing is unavailable. Refresh your cart.')
-    const result={id:data.requestId,buyer:student.sub,ids:data.ids,total:rows.reduce((sum,row)=>sum+row.price,0)}
+    const quote=reservationQuote(rows.reduce((sum,row)=>sum+row.price,0))
+    if(data.acceptedQuote?.total!==quote.total || data.acceptedQuote?.deposit!==quote.deposit)
+      throw Error('Review the current total and confirm the simulated deposit.')
+    const result={id:data.requestId,buyer:student.sub,ids:data.ids,...quote}
     state.receipts[data.requestId]=result
     return result
   })
