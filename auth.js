@@ -2,8 +2,9 @@ export function makeAuth(config, reviewer) {
   const accountKey = reviewer ? 'cx-reviewer-session' : 'cx-student-session'
   let session = JSON.parse(sessionStorage.getItem(accountKey) || 'null')
   let demo = JSON.parse(sessionStorage.getItem('cx-demo-session') || 'null')
+  if(demo && !demo.email){demo=null;sessionStorage.removeItem('cx-demo-session')}
   const claims = () => {
-    if (!reviewer && demo) return demo
+    if (!reviewer && demo?.email) return demo
     if (!session) return null
     try {
       const b64 = session.IdToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
@@ -21,11 +22,11 @@ export function makeAuth(config, reviewer) {
     return data
   }
   return {
-    claims, isDemo:()=>!reviewer && !!demo, token:()=>claims() && (reviewer || !demo) && session?.IdToken,
+    claims, isDemo:()=>!reviewer && !!demo?.email, token:()=>claims() && (reviewer || !demo) && session?.IdToken,
     async enterDemo(email, campus) {
       const address=email.trim().toLowerCase()
       const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(campus+' '+address))
-      demo={sub:'demo-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''),name:address.split('@')[0].slice(0,72),campus}
+      demo={email:address,sub:'demo-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''),name:address.split('@')[0].slice(0,72),campus}
       sessionStorage.setItem('cx-demo-session',JSON.stringify(demo))
     },
     async signIn(email,password) {
