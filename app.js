@@ -19,7 +19,7 @@ function msg(s){clearTimeout(noticeTimer);document.querySelector('#status').text
 function button(text,action,id='',secondary=false){return '<button class="'+(secondary?'secondary':'')+'" data-action="'+action+'" data-id="'+E(id)+'">'+E(text)+'</button>'}
 function link(path,text){return '<a href="#'+E(path)+'">'+E(text)+'</a>'}
 function options(values,current){return values.map(v=>'<option '+(v===current?'selected':'')+'>'+E(v)+'</option>').join('')}
-function avatar(x){const photo=Number.isInteger(x.portrait) && x.portrait>=0 && x.portrait<=2
+function avatar(x){if(typeof x.photo==='string' && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(x.photo))return '<img class="avatar" alt="" src="'+E(x.photo)+'">';const photo=Number.isInteger(x.portrait) && x.portrait>=0 && x.portrait<=2
 return '<span aria-hidden="true" class="avatar '+(photo?'portrait':'')+'" style="background-position:'+((x.portrait||0)*50)+'% center">'+(photo?'':E(x.name.slice(0,1)))+'</span>'}
 const pickup = x => x.method==='meetup'?x.pickup:'Consignment · '+x.pickup
 const ids = () => cart[campus] || []
@@ -51,8 +51,8 @@ return '<h1>'+ (verify?'Verify your email':signup?'Create your campus account':'
 '<div class="row"><button>'+ (verify?'Verify':signup?'Create account':'Sign in')+'</button></div></form><div class="row">'+['signin','signup','confirm'].filter(x=>x!==accountMode).map(x=>button({signin:'Sign in',signup:'Create account',confirm:'Enter verification code'}[x],'authmode',x,true)).join('')+'</div>'
 }
 function sellForm(){
-const x=editing||{}
-return '<h1>'+ (editing?'Revise your listing':'Sell an item')+'</h1><form id="sell"><span class="eyebrow">'+campuses[campus]+'</span><label>Item title<input required maxlength="100" name="title" value="'+E(x.title)+'"></label><div class="row"><label>Asking price ($)<input required type="number" min="0" max="100000" step=".01" name="price" value="'+(editing?x.price/100:'')+'"></label><label>Category<select name="category">'+options(categories,x.category)+'</select></label><label>Condition<select name="item_condition">'+options(['Like new','Good','Fair'],x.item_condition||'Good')+'</select></label></div><label>Description<textarea required maxlength="1000" name="description">'+E(x.description)+'</textarea></label><label>Exchange method<select name="method"><option value="meetup">Free campus meetup</option><option value="consignment" '+(x.method==='consignment'?'selected':'')+'>Request consignment</option></select></label><small>For consignment, a reviewer must confirm the storage period, location and fee with you before accepting the item.</small><label>Preferred pickup area<input required maxlength="80" name="pickup" value="'+E(x.pickup)+'" placeholder="Campus area or public meeting point"></label><button>Submit for review</button></form>'
+const saved=JSON.parse(sessionStorage.getItem('cx-draft')||'null');const x=editing||(saved?.campus===campus?saved:{})
+return '<h1>'+ (editing?'Revise your listing':'Sell an item')+'</h1><form id="sell"><span class="eyebrow">'+campuses[campus]+'</span><label>Seller profile photo (optional)<input name="portraitFile" type="file" accept="image/jpeg,image/png,image/webp"></label><label>Item title<input required maxlength="100" name="title" value="'+E(x.title)+'"></label><div class="row"><label>Asking price ($)<input required type="number" min="0" max="100000" step=".01" name="price" value="'+(editing?x.price/100:E(x.price||''))+'"></label><label>Category<select name="category">'+options(categories,x.category)+'</select></label><label>Condition<select name="item_condition">'+options(['Like new','Good','Fair'],x.item_condition||'Good')+'</select></label></div><label>Description<textarea required maxlength="1000" name="description">'+E(x.description)+'</textarea></label><label>Exchange method<select name="method"><option value="meetup">Free campus meetup</option><option value="consignment" '+(x.method==='consignment'?'selected':'')+'>Request consignment</option></select></label><small>For consignment, a reviewer must confirm the storage period, location and fee with you before accepting the item.</small><label>Preferred pickup area<input required maxlength="80" name="pickup" value="'+E(x.pickup)+'" placeholder="Campus area or public meeting point"></label><button>Submit for review</button></form>'
 }
 function groups(rows){
  const groups=new Map()
@@ -118,12 +118,24 @@ document.addEventListener('click',async e=>{
  sessionStorage.setItem('cx-receipt',JSON.stringify({...result,items:selected.length,pickups:groups(selected).length}));saveCart([]);go('receipt')}
  }catch(err){msg(err.message)}finally{b.disabled=false}
 })
+async function thumbnail(file){
+ if(file.size>8000000)throw Error('Choose a portrait smaller than 8 MB.')
+ const img=await createImageBitmap(file)
+ try{
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=72
+   const side=Math.min(img.width,img.height)
+   canvas.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,72,72)
+   return canvas.toDataURL('image/webp',0.65)
+ }finally{img.close()}
+}
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));const b=f.querySelector('button');b.disabled=true
  try{
  if(f.id==='sell'){
+ const file=d.portraitFile;delete d.portraitFile
  if(!auth.claims()){msg('Sign in before submitting your listing.');nextPage='sell';sessionStorage.setItem('cx-draft',JSON.stringify({...d,campus}));go('account');return}
- await api('/listings',{...d,campus,id:editing?.id,price:Math.round(Number(d.price)*100)});editing=null;sessionStorage.removeItem('cx-draft');go('mine');msg('Submitted for review.')
+ const photo=file?.size?await thumbnail(file):null
+ await api('/listings',{...d,photo,campus,id:editing?.id,price:Math.round(Number(d.price)*100)});editing=null;sessionStorage.removeItem('cx-draft');go('mine');msg('Submitted for review.')
  }else{emailDraft=d.email.trim().toLowerCase()
  if(accountMode==='signup'){if(!/^[^@]+@(osu\.edu|buckeyemail\.osu\.edu|umich\.edu)$/.test(emailDraft))throw Error('Use an Ohio State or Michigan university email.');await auth.register(emailDraft,d.password,d.name);accountMode='confirm';go('account');msg('Check your university email for the code.')}
  else if(accountMode==='confirm'){await auth.confirm(emailDraft,d.code);accountMode='signin';go('account');msg('Email verified. Sign in to continue.')}
