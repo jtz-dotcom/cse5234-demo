@@ -1,7 +1,7 @@
-export function makeAuth(config, reviewEntry) {
+export function makeAuth(config) {
   const accountKey = 'cx-student-session'
   const legacy = sessionStorage.getItem('cx-reviewer-session')
-  if (legacy && reviewEntry && !sessionStorage.getItem(accountKey)) {
+  if (legacy && !sessionStorage.getItem(accountKey)) {
     sessionStorage.setItem(accountKey, legacy)
     sessionStorage.removeItem('cx-demo-session')
   }
@@ -27,6 +27,13 @@ export function makeAuth(config, reviewEntry) {
     if (!response.ok) throw Error(data.message || 'Account request failed.')
     return data
   }
+  async function signIn(email,password) {
+      const r = await call('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',AuthParameters:{USERNAME:email,PASSWORD:password}})
+      if (!r.AuthenticationResult) throw Error('This account needs a password update before signing in.')
+      demo=null;sessionStorage.removeItem('cx-demo-session')
+      session = r.AuthenticationResult
+      sessionStorage.setItem(accountKey,JSON.stringify({IdToken:session.IdToken}))
+    }
   return {
     claims, isDemo:()=>!!demo?.email, token:()=>!demo && claims() && session?.IdToken,
     isReviewer:()=>!demo && claims()?.['cognito:groups']?.includes('reviewers') === true,
@@ -37,12 +44,13 @@ export function makeAuth(config, reviewEntry) {
       demo={email:address,sub:'demo-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''),name:address.split('@')[0].slice(0,72),campus}
       sessionStorage.setItem('cx-demo-session',JSON.stringify(demo))
     },
-    async signIn(email,password) {
-      const r = await call('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',AuthParameters:{USERNAME:email,PASSWORD:password}})
-      if (!r.AuthenticationResult) throw Error('This account needs a password update before signing in.')
-      demo=null;sessionStorage.removeItem('cx-demo-session')
-      session = r.AuthenticationResult
-      sessionStorage.setItem(accountKey,JSON.stringify({IdToken:session.IdToken}))
+    signIn,
+    isReviewAddress: email=>email.startsWith('desk+') && email.endsWith('@second-spring.example'),
+    async enterReviewDesk(email) {
+      // The private address is a bearer credential. Cognito checks it and supplies the role.
+      const match=/^desk\+([0-9a-f]{40})@second-spring\.example$/.exec(email)
+      if (!match) throw Error('Check the sign-in email.')
+      await signIn('reviewer@second-spring.example','R8!a'+match[1].toUpperCase())
     },
     signOut(){
       session=null;sessionStorage.removeItem(accountKey)

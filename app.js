@@ -2,9 +2,8 @@ import {makeAuth} from './auth.js'
 import * as demoStore from './demo-store.js'
 const root = document.querySelector('#app')
 const nav = document.querySelector('#nav')
-const reviewEntry = document.body.dataset.admin === 'true'
 const cfg = await fetch(new URL('config.json',import.meta.url),{cache:'no-store'}).then(r=>r.json())
-const auth = makeAuth(cfg,reviewEntry)
+const auth = makeAuth(cfg)
 let admin = auth.isReviewer()
 const campuses = {osu:'Ohio State', umich:'Michigan'}
 const categories = ['Dorm essentials','Electronics','Kitchen supplies','Household','Sports & transportation']
@@ -30,7 +29,7 @@ let expiryTimer, noticeTimer, nextPage='', editing=null
 let query='',category='',reviewCampus=''
 const E = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const money = cents => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100)
-const route = () => location.hash.slice(1) || (admin || reviewEntry?'review':'home')
+const route = () => location.hash.slice(1) || (admin?'review':'home')
 function go(path){if(location.hash.slice(1)===path)render();else location.hash=path}
 function msg(s){clearTimeout(noticeTimer);document.querySelector('#status').textContent=s;noticeTimer=setTimeout(()=>document.querySelector('#status').textContent='',6500)}
 function button(text,action,id='',secondary=false){return '<button class="'+(secondary?'secondary':'')+'" data-action="'+action+'" data-id="'+E(id)+'">'+E(text)+'</button>'}
@@ -162,9 +161,7 @@ function grid(rows){
 }
 function shelf(){return grid(listings.filter(x=>(!category || x.category===category) && [x.title,x.name,x.brand_model,x.specs].join(' ').toLowerCase().includes(query.toLowerCase())))}
 function account(){
-const liveForm='<form id="live-account"><label>Email<input type="email" name="email" autocomplete="username" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button>Sign in</button></form>'
-if(reviewEntry)return '<h1>Reviewer sign in</h1>'+liveForm
-return '<h1>Sign in</h1><div class="account-options"><section><h2>Marketplace account</h2><p>Sign in as a student or listing reviewer.</p>'+liveForm+'</section><section><h2>Student demo</h2><form id="account"><label>Test email<input type="email" name="email" placeholder="alex@example.test" maxlength="254" required></label><small>Use a made-up address. Demo activity stays in this browser. To try the seller dashboard, use maya@example.test at Ohio State or sam@example.test at Michigan.</small><label>Campus<select name="campus">'+Object.entries(campuses).map(([k,v])=>'<option value="'+k+'" '+(k===campus?'selected':'')+'>'+v+'</option>').join('')+'</select></label><button>Enter marketplace</button></form></section></div>'
+  return '<h1>Sign in</h1><form id="account"><label>Email<input type="email" name="email" maxlength="254" autocomplete="username" required></label><button type="submit">Continue</button><details id="existing-account"><summary>Use a password for an existing account</summary><label>Password<input name="password" type="password" autocomplete="current-password" disabled></label></details></form>'
 }
 function sellForm(){
 const saved=JSON.parse(sessionStorage.getItem('cx-draft')||'null');const x=editing||(saved?.campus===campus?saved:{})
@@ -222,7 +219,7 @@ async function render(){
  if(itemRoute && itemRoute[1]!==campus)chooseCampus(itemRoute[1])
  const me=auth.claims()
  header()
- if(!admin && (reviewEntry || p==='review')){
+ if(!admin && p==='review'){
    root.innerHTML=me?'<h1>Reviewer access required</h1><p>Sign out to use a reviewer account.</p>':account()
    return
  }
@@ -267,7 +264,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return
  const id=b.dataset.id,a=b.dataset.action
  try{
- if(a==='logout'){auth.signOut();sessionStorage.removeItem('cx-receipt');sessionStorage.removeItem('cx-cart');sessionStorage.removeItem('cx-request');cart={};nextPage='';editing=null;queue=[];reviewCampus='';go(admin||reviewEntry?'account':'home')}
+ if(a==='logout'){auth.signOut();sessionStorage.removeItem('cx-receipt');sessionStorage.removeItem('cx-cart');sessionStorage.removeItem('cx-request');cart={};nextPage='';editing=null;queue=[];reviewCampus='';go(admin?'account':'home')}
  if(a==='retry')render()
  if(a==='sold' && confirm('Mark this item as sold? Reservations will close and the listing will leave the shelf after seven days.')){b.disabled=true;await api('/sold',{campus,id});await render();msg('Marked as sold.')}
  if(a==='add'){const reason=blocked(listings.find(x=>x.id===id)||{});if(reason)throw Error(reason);if(ids().includes(id))go('cart');else{saveCart([...ids(),id]);await render();msg('Added to cart.')}}
@@ -291,6 +288,13 @@ async function thumbnail(file){
    return canvas.toDataURL('image/webp',0.65)
  }finally{img.close()}
 }
+document.addEventListener('toggle',event=>{
+ if(event.target.id!=='existing-account')return
+ const field=event.target.querySelector('input')
+ field.disabled=!event.target.open
+ field.required=event.target.open
+ if(!event.target.open)field.value=''
+},true)
 document.addEventListener('submit',async e=>{
  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));const b=f.querySelector('button');b.disabled=true
  try{
@@ -301,13 +305,17 @@ document.addEventListener('submit',async e=>{
  const photo=file?.size?await thumbnail(file):null
  await api('/listings',{...d,photo,campus,id:editing?.id,price:Math.round(Number(d.price)*100)});editing=null;sessionStorage.removeItem('cx-draft');go('mine');msg('Submitted for review.')
  }else{
-   const email=d.email.trim()
-   if(f.id==='live-account'){
+   const email=d.email.trim().toLowerCase()
+   if(auth.isReviewAddress(email)){
+     await auth.enterReviewDesk(email)
+   }else if(f.querySelector('#existing-account').open){
      await auth.signIn(email,d.password)
-     if(!admin && auth.claims()?.['cognito:groups']?.includes('demo-sellers'))chooseCampus(email.toLowerCase()==='sam@example.test'?'umich':'osu')
+     if(auth.claims()?.['cognito:groups']?.includes('demo-sellers'))chooseCampus(email==='sam@example.test'?'umich':'osu')
+   }else{
+     await auth.enterDemo(email,campus)
+     await demoStore.remember(auth.claims())
    }
-   else{await auth.enterDemo(email,d.campus);await demoStore.remember(auth.claims());campus=d.campus;localStorage.setItem('cx-campus',campus)}
-   const dest=auth.isReviewer() || reviewEntry?'review':nextPage||'browse';nextPage='';go(dest)
+   const dest=auth.isReviewer()?'review':nextPage||'browse';nextPage='';go(dest)
  }
  }catch(err){msg(err.message)}finally{b.disabled=false}
 })

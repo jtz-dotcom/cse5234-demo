@@ -41,8 +41,8 @@ h2{font-size:28px}h3{font-size:23px}
 .market-head>div:first-child{position:relative;z-index:1;max-width:67%}
 .campus-emblem{position:absolute;right:clamp(14px,4%,48px);top:50%;width:min(29%,245px);height:80%;transform:translateY(-50%);color:var(--emblem);pointer-events:none}
 .hero{padding:clamp(18px,3vw,36px);margin:20px 0}
-.account-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(18px,4vw,52px);max-width:960px}
-.account-options h2{margin:0 0 12px}
+#existing-account{margin-top:18px}
+#existing-account summary{cursor:pointer;color:var(--muted);font-size:.88rem}
 .eyebrow{font:720 .72rem/1.4 system-ui;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
 .filters{margin:20px 0 26px}.filters input{width:min(370px,100%)}
 label{display:grid;gap:5px;font-weight:600;margin:12px 0}
