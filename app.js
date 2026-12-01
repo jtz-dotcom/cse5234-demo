@@ -7,7 +7,12 @@ const cfg = await fetch(new URL('config.json',import.meta.url),{cache:'no-store'
 const auth = makeAuth(cfg,admin)
 const campuses = {osu:'Ohio State', umich:'Michigan'}
 const categories = ['Dorm essentials','Electronics','Kitchen supplies','Household','Sports & transportation']
-let campus = localStorage.getItem('cx-campus') || 'osu'
+const schools = {
+  osu:{name:'The Ohio State University',city:'Columbus, Ohio',flag:'OHIO',color:'#ba0c2f'},
+  umich:{name:'University of Michigan',city:'Ann Arbor, Michigan',flag:'MICH',color:'#00274c'}
+}
+let campus = localStorage.getItem('cx-campus') === 'umich' ? 'umich' : 'osu'
+const brandMark='<svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none"><path d="M8 25C7 15 15 7 26 8c-1 10-6 18-18 17Z" fill="currentColor"/><path d="M17 36c-1-11 8-22 25-22-1 18-11 25-25 22Z" fill="currentColor"/><path d="M8 41c6-8 15-15 27-22" stroke="var(--nav-bg)" stroke-width="2.5" stroke-linecap="round"/><path d="m9 41 8-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
 let listings = [], mine = [], queue = [], epoch = 0
 let cart = JSON.parse(sessionStorage.getItem('cx-cart') || '{}')
 let noticeTimer, nextPage='', editing=null
@@ -56,10 +61,24 @@ async function fetchApi(path,data,secure){
   if(!r.ok)throw Error(out.error || out.message || 'Request failed.')
   return out
 }
+function chooseCampus(value){
+  if(!Object.hasOwn(schools,value))return
+  if(auth.isDemo() && auth.claims().campus!==value)auth.signOut()
+  campus=value
+  localStorage.setItem('cx-campus',value)
+  editing=null
+  query=''
+  category=''
+}
+function campusPicker(){
+  const choices=Object.entries(schools).map(([id,school])=>'<option value="'+id+'" '+(campus===id?'selected':'')+'>'+school.name+'</option>')
+  return '<label class="campus-picker"><span>Choose your campus</span><select id="campus-picker">'+choices.join('')+'</select></label>'
+}
 function header(){
   document.body.dataset.campus=campus
-  nav.innerHTML='<nav><a class="brand" href="#'+(admin?'review':'home')+'"><b>CE</b> Campus Exchange</a>'+
-    (admin?'Review desk':link('browse','Browse listings')+link('sell','Sell an item')+link('mine','My listings')+link('cart','Cart ('+ids().length+')')+link('home',campuses[campus]))+
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',schools[campus].color)
+  nav.innerHTML='<nav><a class="brand" href="#'+(admin?'review':'home')+'">'+brandMark+'Second Spring</a>'+
+    (admin?'<span>Review desk</span>':campusPicker()+'<div class="nav-links">'+link('browse','Browse')+link('sell','Sell an item')+link('mine','My listings')+link('cart','Cart ('+ids().length+')')+'</div>')+
     (auth.claims()?button('Sign out','logout','',true):link('account','Sign in'))+'</nav>'
 }
 function productDetails(x){
@@ -83,18 +102,35 @@ async function catalogRows(){
       description:x.description==='Available for campus pickup during move-out.'?seed.description:x.description}
   })
 }
-function card(x){
-  const file=x.image_file
-  const image=file && /^[a-z0-9-]+\.jpg$/.test(file)
-    ? '<img class="item-image" loading="lazy" width="800" height="600" src="'+new URL('items/'+file,import.meta.url).href+'" alt="'+E([x.brand_model,x.title].filter(Boolean).join(' — '))+'">' : ''
-  return '<article class="card">'+image+'<div class="line"><span class="eyebrow">'+E(x.category)+'</span><strong class="price">'+money(x.price)+'</strong></div>'+
-    '<h3>'+E(x.title)+'</h3>'+productDetails(x)+'<p class="seller-note">'+E(x.description)+'</p><small>'+E(x.item_condition)+' · '+E(pickup(x))+
-    '</small><a class="seller" href="#seller/'+encodeURIComponent(x.seller)+'">'+avatar(x)+E(x.name)+'</a>'+button(ids().includes(x.id)?'View cart':'Add to cart','add',x.id,true)+'</article>'
+const photoShapes={'fan.jpg':'tall','lamp.jpg':'square','rack.jpg':'original','monitor.jpg':'wide','printer.jpg':'wide','bins.jpg':'wide','bicycle.jpg':'wide','containers.jpg':'wide'}
+function itemPhoto(x,preview){
+  if(!x.image_file || !/^[a-z0-9-]+\.jpg$/.test(x.image_file))return ''
+  const shape=preview?(photoShapes[x.image_file]||'original'):'original'
+  return '<img class="item-image '+shape+'" loading="'+(preview?'lazy':'eager')+'" src="'+new URL('items/'+x.image_file,import.meta.url).href+'" alt="'+(preview?'':E([x.brand_model,x.title].filter(Boolean).join(' — ')))+'">'
 }
+function sellerLink(x){
+  return '<a class="seller" href="#seller/'+encodeURIComponent(x.seller)+'">'+avatar(x)+'<span>'+E(x.name)+'</span></a>'
+}
+function card(x){
+  const path='item/'+campus+'/'+encodeURIComponent(x.id)
+  return '<article class="card"><a class="item-link" href="#'+path+'">'+itemPhoto(x,true)+'<h3>'+E(x.title)+'</h3></a>'+sellerLink(x)+'</article>'
+}
+function itemPage(x){
+  const back=link('browse','← Browse listings')
+  if(!x)return back+'<h1>Listing unavailable</h1><p>This item is no longer on the shelf.</p>'
+  const photo=itemPhoto(x,false)
+  return back+'<article class="item-detail">'+(photo?'<figure>'+photo+'<figcaption>AI-generated sample photo</figcaption></figure>':'')+
+    '<div class="detail-info"><span class="eyebrow">'+E(x.category)+'</span><h1>'+E(x.title)+'</h1><strong class="detail-price">'+money(x.price)+'</strong>'+
+    sellerLink(x)+productDetails(x)+'<h2>Seller’s note</h2><p>'+E(x.description)+'</p><dl><dt>Condition</dt><dd>'+E(x.item_condition)+'</dd><dt>Pickup</dt><dd>'+E(pickup(x))+'</dd></dl>'+
+    button(ids().includes(x.id)?'View cart':'Add to cart','add',x.id)+'</div></article>'
+}
+const narrowShelf=window.matchMedia('(max-width:870px)')
 function grid(rows){
   if(!rows.length)return '<p class="panel">No listings match this selection.</p>'
   const credit=rows.some(x=>x.image_file)?'<p class="image-credit"><small>Sample listing photos are AI-generated.</small></p>':''
-  return '<div class="grid">'+rows.map(card).join('')+'</div>'+credit
+  const count=Math.min(rows.length,narrowShelf.matches?2:3)
+  const columns=Array.from({length:count},(_,i)=>'<div class="listing-column">'+rows.filter((_,j)=>j%count===i).map(card).join('')+'</div>')
+  return '<div class="grid" style="--columns:'+count+'">'+columns.join('')+'</div>'+credit
 }
 function shelf(){return grid(listings.filter(x=>(!category || x.category===category) && [x.title,x.name,x.brand_model,x.specs].join(' ').toLowerCase().includes(query.toLowerCase())))}
 function account(){
@@ -121,13 +157,16 @@ function basket(review){
  (selected.length?'<div class="line"><strong>Total '+money(selected.reduce((a,x)=>a+x.price,0))+'</strong>'+(!stale.length?button(review?'Confirm reservation':'Checkout',review?'reserve':'checkout'):'')+'</div>':'<p>Your cart is empty. '+link('browse','Browse listings')+'</p>')
 }
 async function render(){
- const seq=++epoch,p=route(),me=auth.claims();header()
+ const seq=++epoch,p=route()
+ const itemRoute=/^item\/(osu|umich)\/([^/]+)$/.exec(p)
+ if(itemRoute && itemRoute[1]!==campus)chooseCampus(itemRoute[1])
+ const me=auth.claims()
+ header()
  const guarded=['mine','review','confirm']
  if(guarded.includes(p)&&!me){nextPage=p;root.innerHTML=account();return}
  try{
  let page=''
- if(p==='home')page='<section class="hero"><span class="eyebrow">Student marketplace</span><h1>Moving in or moving out?</h1><p>Buy from students on your campus. Sell what you can’t take with you.</p></section><h2>Choose your campus</h2><div class="grid">'+[['osu','Ohio State University','Columbus, Ohio','ohio'],['umich','University of Michigan','Ann Arbor, Michigan','michigan']].map(([key,name,city,cls])=>'<button class="school '+cls+'" data-action="campus" data-id="'+key+'"><strong>'+name+'</strong>'+city+' →</button>').join('')+'</div>'
- else if(p==='account')page=account()
+ if(p==='account')page=account()
  else if(p==='sell')page=sellForm()
  else if(p==='mine'){
  const rows=await api('/mine');if(seq!==epoch)return;mine=rows
@@ -145,19 +184,19 @@ async function render(){
  const remote=rows.filter(x=>x.campus===campus)
  listings=!admin&&(auth.isDemo()||!me)?demoStore.demoShelf(remote,campus):remote
  if(p==='cart'||p==='confirm')page=basket(p==='confirm')
+ else if(p.startsWith('item/'))page=itemPage(itemRoute && listings.find(x=>x.id===decodeURIComponent(itemRoute[2])))
  else if(p.startsWith('seller/')){const items=listings.filter(x=>x.seller===decodeURIComponent(p.slice(7)));page=link('browse','← Browse listings')+'<div class="hero">'+(items.length?avatar(items[0])+'<h1>'+E(items[0].name)+'’s listings</h1>':'<h1>Seller listings</h1>')+'<p>'+campuses[campus]+' · '+items.length+' available</p></div>'+grid(items)}
- else page='<section class="hero"><span class="eyebrow">'+campuses[campus]+' campus market</span><h1>Browse listings</h1><p>Secondhand finds from students near you.</p></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items, brands or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
+ else page='<section class="market-head"><div><span class="eyebrow">'+schools[campus].city+'</span><h1>'+campuses[campus]+' market</h1><p>Secondhand finds from students on your campus.</p></div><div class="pennant" aria-hidden="true"><b>'+schools[campus].flag+'</b></div></section><div class="row filters"><input id="search" aria-label="Search listings" placeholder="Search items, brands or sellers" value="'+E(query)+'"><select id="category" aria-label="Category"><option value="">All categories</option>'+options(categories,category)+'</select></div><div id="shelf">'+shelf()+'</div>'
  }
  if(seq===epoch)root.innerHTML=(!cfg.api?'<div class="notice">Catalog preview · Account and transaction services are awaiting AWS deployment.</div>':'')+page
  }catch(err){if(seq===epoch){root.innerHTML='<section class="panel"><h2>Unable to load this page</h2><p>'+E(err.message)+'</p>'+button('Try again','retry')+'</section>'}}
 }
 document.addEventListener('input',e=>{if(e.target.id==='search'||e.target.id==='category'){if(e.target.id==='search')query=e.target.value;else category=e.target.value;document.querySelector('#shelf').innerHTML=shelf()}})
-document.addEventListener('change',e=>{if(e.target.id==='reviewCampus'){reviewCampus=e.target.value;render()}})
+document.addEventListener('change',e=>{if(e.target.id==='campus-picker'){chooseCampus(e.target.value);go('browse')}else if(e.target.id==='reviewCampus'){reviewCampus=e.target.value;render()}})
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return
  const id=b.dataset.id,a=b.dataset.action
  try{
- if(a==='campus'){if(auth.isDemo()&&auth.claims().campus!==id)auth.signOut();campus=id;localStorage.setItem('cx-campus',id);editing=null;query='';category='';go('browse')}
  if(a==='logout'){auth.signOut();sessionStorage.removeItem('cx-receipt');editing=null;go(admin?'review':'home')}
  if(a==='retry')render()
  if(a==='add'){if(ids().includes(id))go('cart');else{saveCart([...ids(),id]);await render();msg('Added to cart.')}}
@@ -196,5 +235,6 @@ document.addEventListener('submit',async e=>{
  }
  }catch(err){msg(err.message)}finally{b.disabled=false}
 })
-window.addEventListener('hashchange',render)
+narrowShelf.addEventListener('change',()=>{if(document.querySelector('.grid'))render()})
+window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()})
 render()
