@@ -13,10 +13,14 @@ const schools = {
 }
 let campus = localStorage.getItem('cx-campus') === 'umich' ? 'umich' : 'osu'
 function campusEmblem(school){
-  const letter=school==='osu'
-    ? '<path fill="currentColor" fill-rule="evenodd" d="M53 7h123l43 42v112l-43 42H53l-43-42V49ZM76 53 58 71v68l18 18h78l18-18V71l-18-18Z"/><path fill="none" stroke="var(--tint)" stroke-width="3" d="M59 17h111l39 37v102l-39 37H59l-39-37V54Z"/>'
-    : '<path fill="currentColor" d="M4 20h64l48 67 48-67h64v24h-13v119h13v25h-79v-25h14V87l-47 63-47-63v76h14v25H4v-25h13V44H4Z"/>'
-  return '<svg class="campus-emblem" viewBox="0 0 232 210" aria-hidden="true" focusable="false">'+letter+'</svg>'
+  // Campus illustrations use the tall, beveled Ohio O and the wide, slab-footed Michigan M.
+  const ohio = school === 'osu'
+  const viewBox = ohio ? '0 0 90 116' : '0 0 176 118'
+  const letter = ohio
+    ? '<path fill="#fff" stroke="#a7b1b7" stroke-width="2" fill-rule="evenodd" d="M24 5H66L85 24V92L66 111H24L5 92V24ZM33 30L28 35V81L33 86H57L62 81V35L57 30Z"/>' +
+      '<path fill="currentColor" fill-rule="evenodd" d="M25 9H65L81 25V91L65 107H25L9 91V25ZM31 26L24 33V83L31 90H59L66 83V33L59 26Z"/>'
+    : '<path fill="currentColor" d="M5 6H56L88 46L120 6H171V25H160V92H171V112H108V92H119V52L88 90L57 52V92H68V112H5V92H16V25H5Z"/>'
+  return '<svg class="campus-emblem" viewBox="'+viewBox+'" aria-hidden="true" focusable="false">'+letter+'</svg>'
 }
 const brandMark='<svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none"><path d="M8 25C7 15 15 7 26 8c-1 10-6 18-18 17Z" fill="currentColor"/><path d="M17 36c-1-11 8-22 25-22-1 18-11 25-25 22Z" fill="currentColor"/><path d="M8 41c6-8 15-15 27-22" stroke="var(--nav-bg)" stroke-width="2.5" stroke-linecap="round"/><path d="m9 41 8-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
 let listings = [], mine = [], queue = [], epoch = 0

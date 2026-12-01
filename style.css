@@ -2,7 +2,7 @@
 body{
   --page:#fff;--surface:#fff;--tint:#f9f2ef;--line:#dfd8d4;--text:#29201f;--muted:#685e59;
   --accent:#a20e2c;--btn:#ae1031;--ink:#fff;--nav-bg:#ac0d2c;--nav-fg:#fff;
-  --emblem:#b71335;--nav-rule:#fff4ed;--wash:#f5e1dc;
+  --emblem:#ba0c2f;--nav-rule:#fff4ed;--wash:#f5e1dc;
   margin:0;background:var(--page);color:var(--text);font:16px/1.5 system-ui,sans-serif;
 }
 body[data-campus=umich]{
