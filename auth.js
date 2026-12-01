@@ -1,10 +1,16 @@
-export function makeAuth(config, reviewer) {
-  const accountKey = reviewer ? 'cx-reviewer-session' : 'cx-student-session'
+export function makeAuth(config, reviewEntry) {
+  const accountKey = 'cx-student-session'
+  const legacy = sessionStorage.getItem('cx-reviewer-session')
+  if (legacy && reviewEntry && !sessionStorage.getItem(accountKey)) {
+    sessionStorage.setItem(accountKey, legacy)
+    sessionStorage.removeItem('cx-demo-session')
+  }
+  sessionStorage.removeItem('cx-reviewer-session')
   let session = JSON.parse(sessionStorage.getItem(accountKey) || 'null')
   let demo = JSON.parse(sessionStorage.getItem('cx-demo-session') || 'null')
   if(demo && !demo.email){demo=null;sessionStorage.removeItem('cx-demo-session')}
   const claims = () => {
-    if (!reviewer && demo?.email) return demo
+    if (demo?.email) return demo
     if (!session) return null
     try {
       const b64 = session.IdToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
@@ -22,23 +28,25 @@ export function makeAuth(config, reviewer) {
     return data
   }
   return {
-    claims, isDemo:()=>!reviewer && !!demo?.email, token:()=>claims() && (reviewer || !demo) && session?.IdToken,
+    claims, isDemo:()=>!!demo?.email, token:()=>!demo && claims() && session?.IdToken,
+    isReviewer:()=>!demo && claims()?.['cognito:groups']?.includes('reviewers') === true,
     async enterDemo(email, campus) {
       const address=email.trim().toLowerCase()
       const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(campus+' '+address))
+      session=null;sessionStorage.removeItem(accountKey)
       demo={email:address,sub:'demo-'+Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join(''),name:address.split('@')[0].slice(0,72),campus}
       sessionStorage.setItem('cx-demo-session',JSON.stringify(demo))
     },
     async signIn(email,password) {
       const r = await call('InitiateAuth',{AuthFlow:'USER_PASSWORD_AUTH',AuthParameters:{USERNAME:email,PASSWORD:password}})
       if (!r.AuthenticationResult) throw Error('This account needs a password update before signing in.')
-      if(!reviewer){demo=null;sessionStorage.removeItem('cx-demo-session')}
+      demo=null;sessionStorage.removeItem('cx-demo-session')
       session = r.AuthenticationResult
       sessionStorage.setItem(accountKey,JSON.stringify({IdToken:session.IdToken}))
     },
     signOut(){
       session=null;sessionStorage.removeItem(accountKey)
-      if(!reviewer){demo=null;sessionStorage.removeItem('cx-demo-session')}
+      demo=null;sessionStorage.removeItem('cx-demo-session')
     }
   }
 }
